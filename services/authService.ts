@@ -1,58 +1,130 @@
-
-import { supabase } from './supabaseClient.ts';
+import {
+  User as FirebaseUser,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth';
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { auth, db, googleProvider, handleFirestoreError, OperationType } from './firebase.ts';
+import { clampString, isValidDocId, VALIDATION_LIMITS } from './validation.ts';
 import { User } from '../types.ts';
 
-// 🔑 รายชื่อ User ID ที่ต้องการให้เป็น Admin (อัปเดตจาก ID ที่ผู้ใช้ระบุ)
-const ADMIN_USER_IDS = [
-  '4979d7e6-b859-4829-8adb-8965e1d3a6a4', // Admin ID หลัก
-];
+const ADMIN_EMAILS = ['earthwork2541@gmail.com'];
 
-const mapUserRole = (supabaseUser: any): User => {
-  const isAdmin = ADMIN_USER_IDS.includes(supabaseUser.id);
+const inFlightProfileEnsures = new Map<string, Promise<void>>();
+const ensuredProfileUids = new Set<string>();
+
+const mapFirebaseUser = (fbUser: FirebaseUser): User => {
+  const email = fbUser.email || '';
+  const isAdmin =
+    fbUser.emailVerified === true && ADMIN_EMAILS.includes(email.toLowerCase());
   return {
-    id: supabaseUser.id,
-    username: supabaseUser.email?.split('@')[0] || '',
-    fullName: supabaseUser.user_metadata?.full_name || supabaseUser.email || 'Unknown User',
-    createdAt: supabaseUser.created_at,
-    role: isAdmin ? 'admin' : 'user'
+    id: fbUser.uid,
+    username: email ? email.split('@')[0] : fbUser.uid.slice(0, 8),
+    fullName: clampString(
+      fbUser.displayName || (email ? email.split('@')[0] : ''),
+      'ผู้ใช้งาน SmartBudget',
+      VALIDATION_LIMITS.FULL_NAME_MAX_LENGTH
+    ),
+    createdAt: fbUser.metadata?.creationTime || new Date().toISOString(),
+    role: isAdmin ? 'admin' : 'user',
   };
 };
 
-export const authService = {
-  register: async (email: string, fullName: string, password: string): Promise<User> => {
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: { full_name: fullName }
-      }
-    });
+async function ensureUserProfile(fbUser: FirebaseUser): Promise<void> {
+  if (!isValidDocId(fbUser.uid)) return;
+  if (ensuredProfileUids.has(fbUser.uid)) return;
 
-    if (error) throw error;
-    if (!data.user) throw new Error('การสมัครสมาชิกไม่สำเร็จ');
-
-    return mapUserRole(data.user);
-  },
-
-  login: async (email: string, password: string): Promise<User> => {
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    if (error) throw error;
-    if (!data.user) throw new Error('ไม่พบข้อมูลผู้ใช้');
-
-    return mapUserRole(data.user);
-  },
-
-  logout: async () => {
-    await supabase.auth.signOut();
-  },
-
-  getCurrentUser: async (): Promise<User | null> => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return null;
-    return mapUserRole(user);
+  const existingPromise = inFlightProfileEnsures.get(fbUser.uid);
+  if (existingPromise) {
+    return existingPromise;
   }
+
+  const task = (async () => {
+    const profilePath = `profiles/${fbUser.uid}`;
+    const profileRef = doc(db, 'profiles', fbUser.uid);
+
+    let exists = false;
+    try {
+      const snap = await getDoc(profileRef);
+      exists = snap.exists();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, profilePath);
+    }
+
+    if (exists) {
+      ensuredProfileUids.add(fbUser.uid);
+      return;
+    }
+
+    const fullName = clampString(
+      fbUser.displayName || (fbUser.email ? fbUser.email.split('@')[0] : ''),
+      'ผู้ใช้งาน SmartBudget',
+      VALIDATION_LIMITS.FULL_NAME_MAX_LENGTH
+    );
+
+    try {
+      await setDoc(profileRef, {
+        id: fbUser.uid,
+        fullName,
+        salary: 0,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      ensuredProfileUids.add(fbUser.uid);
+    } catch (error) {
+      // Handle cross-tab race condition where another session created the profile
+      // between our getDoc and setDoc (causing setDoc to hit allow update instead of allow create).
+      try {
+        const retrySnap = await getDoc(profileRef);
+        if (retrySnap.exists()) {
+          ensuredProfileUids.add(fbUser.uid);
+          return;
+        }
+      } catch {
+        // Fall through to report the original write error with full context.
+      }
+      handleFirestoreError(error, OperationType.CREATE, profilePath);
+    }
+  })().finally(() => {
+    inFlightProfileEnsures.delete(fbUser.uid);
+  });
+
+  inFlightProfileEnsures.set(fbUser.uid, task);
+  return task;
+}
+
+export const authService = {
+  signInWithGoogle: async (): Promise<User> => {
+    const credential = await signInWithPopup(auth, googleProvider);
+    await ensureUserProfile(credential.user);
+    return mapFirebaseUser(credential.user);
+  },
+
+  logout: async (): Promise<void> => {
+    ensuredProfileUids.clear();
+    inFlightProfileEnsures.clear();
+    await signOut(auth);
+  },
+
+  onAuthChange: (callback: (user: User | null) => void): (() => void) => {
+    return onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        callback(null);
+        return;
+      }
+      try {
+        await ensureUserProfile(fbUser);
+      } catch (e) {
+        console.warn('Could not verify user profile on startup:', e);
+      }
+      callback(mapFirebaseUser(fbUser));
+    });
+  },
+
+  getCurrentUser: (): User | null => {
+    const fbUser = auth.currentUser;
+    if (!fbUser) return null;
+    return mapFirebaseUser(fbUser);
+  },
 };

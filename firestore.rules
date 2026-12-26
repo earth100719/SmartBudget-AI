@@ -1,0 +1,183 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'earthwork2541@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isAllowedCategory(cat) {
+      return cat in [
+        'ที่อยู่อาศัย/ค่าเช่า',
+        'อาหารและเครื่องดื่ม',
+        'การเดินทาง/น้ำมัน',
+        'ผ่อนรถ/มอเตอร์ไซค์',
+        'ชำระบัตรเครดิต',
+        'ค่าน้ำ/ค่าไฟ',
+        'ค่าเน็ต/โทรศัพท์',
+        'ความบันเทิง/สตรีมมิ่ง',
+        'ตั๋วเครื่องบิน/ท่องเที่ยว',
+        'ช้อปปิ้ง/ของใช้',
+        'สุขภาพ/ประกัน',
+        'เงินออม/ลงทุน',
+        'อื่นๆ'
+      ];
+    }
+
+    // --- Validation Blueprints (never reference resource/existing/diff) ---
+    function isValidUserProfile(data, expectedId) {
+      return data.keys().hasAll(['id', 'fullName', 'salary', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'fullName', 'salary', 'createdAt', 'updatedAt']) &&
+        data.id is string && isValidId(data.id) && data.id == expectedId &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.salary is number && data.salary >= 0 && data.salary <= 1000000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data, expectedId) {
+      return data.keys().hasAll(['id', 'userId', 'category', 'amount', 'description', 'date', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'category', 'amount', 'description', 'date', 'createdAt']) &&
+        data.id is string && isValidId(data.id) && data.id == expectedId &&
+        data.userId is string && isValidId(data.userId) &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 && isAllowedCategory(data.category) &&
+        data.amount is number && data.amount > 0 && data.amount <= 1000000000 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 200 &&
+        data.date is string && data.date.size() >= 1 && data.date.size() <= 40 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidHistoryExpenseEntry(entry, ownerUid) {
+      return entry is map &&
+        entry.keys().hasAll(['id', 'userId', 'category', 'amount', 'description', 'date']) &&
+        entry.keys().hasOnly(['id', 'userId', 'category', 'amount', 'description', 'date']) &&
+        entry.id is string && isValidId(entry.id) &&
+        entry.userId is string && entry.userId == ownerUid &&
+        entry.category is string && entry.category.size() >= 1 && entry.category.size() <= 80 && isAllowedCategory(entry.category) &&
+        entry.amount is number && entry.amount > 0 && entry.amount <= 1000000000 &&
+        entry.description is string && entry.description.size() >= 1 && entry.description.size() <= 200 &&
+        entry.date is string && entry.date.size() >= 1 && entry.date.size() <= 40;
+    }
+
+    function isValidHistory(data, expectedId) {
+      return data.keys().hasAll(['id', 'userId', 'salary', 'totalExpenses', 'expenseCount', 'expenses', 'monthName', 'savedAt', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'salary', 'totalExpenses', 'expenseCount', 'expenses', 'monthName', 'savedAt', 'createdAt']) &&
+        data.id is string && isValidId(data.id) && data.id == expectedId &&
+        data.userId is string && isValidId(data.userId) &&
+        data.salary is number && data.salary >= 0 && data.salary <= 1000000000 &&
+        data.totalExpenses is number && data.totalExpenses >= 0 && data.totalExpenses <= 1000000000 &&
+        data.expenseCount is number && data.expenseCount >= 0 && data.expenseCount <= 1000 &&
+        data.expenses is list && data.expenses.size() <= 100 &&
+        (data.expenses.size() == 0 || isValidHistoryExpenseEntry(data.expenses[0], data.userId)) &&
+        data.monthName is string && data.monthName.size() >= 1 && data.monthName.size() <= 80 &&
+        data.savedAt is string && data.savedAt.size() >= 1 && data.savedAt.size() <= 40 &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection: /profiles/{userId} ---
+    match /profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && isAdmin();
+
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['salary', 'updatedAt'])) ||
+          (userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'salary', 'updatedAt']))
+        );
+
+      allow delete: if isVerified() && isValidId(userId) && isAdmin();
+    }
+
+    // --- Collection: /expenses/{expenseId} ---
+    match /expenses/{expenseId} {
+      allow get: if isSignedIn() && isValidId(expenseId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() &&
+        isValidId(expenseId) &&
+        isValidExpense(incoming(), expenseId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(expenseId) &&
+        isValidExpense(incoming(), expenseId) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'amount', 'description', 'date']))
+        );
+
+      allow delete: if isVerified() && isValidId(expenseId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: /history/{historyId} ---
+    match /history/{historyId} {
+      allow get: if isSignedIn() && isValidId(historyId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() &&
+        isValidId(historyId) &&
+        isValidHistory(incoming(), historyId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(historyId) &&
+        isValidHistory(incoming(), historyId) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isAdmin();
+
+      allow delete: if isVerified() && isValidId(historyId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: /admins/{userId} ---
+    match /admins/{userId} {
+      allow read, write: if false;
+    }
+  }
+}
