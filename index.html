@@ -1,52 +1,67 @@
-
 <!DOCTYPE html>
 <html lang="th">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>SmartBudget AI - เครื่องมือจัดการเงินอัจฉริยะ</title>
-    <meta name="description" content="จัดการเงินรายเดือน วิเคราะห์ค่าใช้จ่ายด้วย AI และส่งออกข้อมูลไปยัง Google Sheets ง่ายๆ ในแอปเดียว">
-    
+    <title>SmartBudget - สมุดบันทึกรายจ่ายน่ารักๆ ของคุณ</title>
+    <meta name="description" content="จัดการเงินรายเดือน สรุปสัดส่วนค่าใช้จ่าย ออกบิล PDF และซิงค์ข้อมูลบนคลาวด์อัตโนมัติ">
+    <meta property="og:title" content="SmartBudget - สมุดบันทึกรายจ่ายน่ารักๆ ของคุณ">
+    <meta property="og:description" content="จัดการเงินรายเดือน สรุปสัดส่วนค่าใช้จ่าย ออกบิล PDF และซิงค์ข้อมูลบนคลาวด์อัตโนมัติ">
+
     <!-- PWA & iOS Meta Tags -->
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="SmartBudget">
     <link rel="apple-touch-icon" href="logo.svg">
     <link rel="icon" type="image/svg+xml" href="logo.svg">
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#4f46e5">
+    <meta name="theme-color" content="#6C5CE7">
 
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
+        :root {
+            --sb-canvas: #FAF8FF;
+            --sb-surface: #FFFFFF;
+            --sb-border: #ECE8F4;
+            --sb-ink: #2E2A3B;
+            --sb-muted: #6B657B;
+            --sb-primary: #6C5CE7;
+            --sb-primary-soft: #F3F0FF;
+            --sb-mint: #2A9D8F;
+            --sb-mint-soft: #E8F7F4;
+            --sb-peach: #E76F51;
+            --sb-peach-soft: #FFF1EC;
+        }
         body {
-            font-family: 'Prompt', sans-serif;
-            background-color: #f8fafc;
+            font-family: 'Prompt', 'Anuphan', sans-serif;
+            background-color: var(--sb-canvas);
+            color: var(--sb-ink);
             -webkit-tap-highlight-color: transparent;
             touch-action: manipulation;
+        }
+        h1, h2, h3, h4, .font-display {
+            font-family: 'Anuphan', 'Prompt', sans-serif;
+        }
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }
         }
         @media print {
             .no-print { display: none !important; }
             .print-only { display: block !important; }
-            body { background-color: white; }
+            body { background-color: white !important; }
         }
     </style>
-<script type="importmap">
-{
-  "imports": {
-    "react": "https://esm.sh/react@18.3.1",
-    "react/": "https://esm.sh/react@18.3.1/",
-    "react-dom": "https://esm.sh/react-dom@18.3.1",
-    "react-dom/": "https://esm.sh/react-dom@18.3.1/",
-    "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
-    "lucide-react": "https://esm.sh/lucide-react@0.460.0?external=react",
-    "@google/genai": "https://esm.sh/@google/genai@1.3.0",
-    "recharts": "https://esm.sh/recharts@2.13.0?external=react,react-dom",
-    "qrcode": "https://esm.sh/qrcode@1.5.4"
-  }
-}
-</script>
 </head>
 <body>
     <div id="root"></div>

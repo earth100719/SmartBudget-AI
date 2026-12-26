@@ -1,105 +1,162 @@
-
 import React, { useMemo } from 'react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
-import { Expense } from '../types.ts';
+import { Expense, ExpenseCategory } from '../types.ts';
+import { CATEGORY_META } from './categoryMeta.tsx';
 
 interface Props {
   expenses: Expense[];
+  selectedCategory?: ExpenseCategory | 'ALL';
+  onSelectCategory?: (category: ExpenseCategory | 'ALL') => void;
 }
 
-const COLORS = [
-  '#4f46e5', '#f97316', '#64748b', '#eab308', '#06b6d4', 
-  '#a855f7', '#ec4899', '#ef4444', '#22c55e', '#0d9488'
-];
-
-export const SpendingCharts: React.FC<Props> = ({ expenses }) => {
-  const data = useMemo(() => {
-    const categoryTotals: Record<string, number> = {};
-    expenses.forEach(e => {
+export const SpendingCharts: React.FC<Props> = ({
+  expenses,
+  selectedCategory = 'ALL',
+  onSelectCategory,
+}) => {
+  const { data, total } = useMemo(() => {
+    const categoryTotals: Partial<Record<ExpenseCategory, number>> = {};
+    let sum = 0;
+    expenses.forEach((e) => {
       categoryTotals[e.category] = (categoryTotals[e.category] || 0) + e.amount;
+      sum += e.amount;
     });
 
-    return Object.entries(categoryTotals)
-      .map(([name, value]) => ({ name, value }))
+    const rows = (Object.entries(categoryTotals) as [ExpenseCategory, number][])
+      .map(([category, value]) => ({
+        category,
+        name: CATEGORY_META[category]?.shortLabel || category,
+        fullName: category,
+        value,
+        color: CATEGORY_META[category]?.chartColor || '#A9A2BC',
+        percent: sum > 0 ? (value / sum) * 100 : 0,
+      }))
       .sort((a, b) => b.value - a.value);
+
+    return { data: rows, total: sum };
   }, [expenses]);
 
   if (expenses.length === 0) return null;
 
+  const handleToggle = (category: ExpenseCategory) => {
+    if (!onSelectCategory) return;
+    onSelectCategory(selectedCategory === category ? 'ALL' : category);
+  };
+
   return (
-    <div className="bg-white p-6 sm:p-8 rounded-[2.5rem] shadow-sm border border-slate-100 overflow-hidden">
-      <h3 className="font-black text-slate-800 mb-6 flex items-center space-x-3 text-xl">
-        <div className="w-3 h-8 bg-indigo-600 rounded-full"></div>
-        <span>สัดส่วนการใช้จ่าย</span>
-      </h3>
-      
-      <div className="h-[240px] w-full relative">
+    <div className="bg-white p-6 rounded-3xl border border-[#ECE8F4] shadow-[0_4px_20px_rgba(74,63,115,0.04)]">
+      <div className="flex items-center justify-between gap-2 mb-4">
+        <h3 className="font-display font-bold text-base text-[#2E2A3B]">
+          สัดส่วนการใช้จ่าย
+        </h3>
+        {selectedCategory !== 'ALL' && onSelectCategory && (
+          <button
+            type="button"
+            onClick={() => onSelectCategory('ALL')}
+            className="text-xs font-medium text-[#6C5CE7] hover:text-[#5A4BD1] whitespace-nowrap shrink-0"
+          >
+            แสดงทั้งหมด
+          </button>
+        )}
+      </div>
+
+      <div className="h-[220px] w-full relative">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie
               data={data}
               cx="50%"
               cy="50%"
-              innerRadius={65}
-              outerRadius={90}
-              paddingAngle={4}
+              innerRadius={62}
+              outerRadius={88}
+              paddingAngle={3}
+              cornerRadius={6}
               dataKey="value"
               stroke="none"
+              onClick={(entry) => handleToggle(entry.category)}
             >
-              {data.map((entry, index) => (
-                <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-              ))}
+              {data.map((entry) => {
+                const isDimmed =
+                  selectedCategory !== 'ALL' && selectedCategory !== entry.category;
+                return (
+                  <Cell
+                    key={entry.category}
+                    fill={entry.color}
+                    fillOpacity={isDimmed ? 0.28 : 1}
+                    style={{ cursor: onSelectCategory ? 'pointer' : 'default' }}
+                  />
+                );
+              })}
             </Pie>
-            <Tooltip 
-              contentStyle={{ 
-                borderRadius: '1.25rem', 
-                border: 'none', 
-                boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)',
-                padding: '12px 16px',
-                fontWeight: 'bold'
+            <Tooltip
+              contentStyle={{
+                borderRadius: '1rem',
+                border: '1px solid #ECE8F4',
+                boxShadow: '0 10px 24px rgba(46,42,59,0.08)',
+                padding: '10px 14px',
+                fontSize: '13px',
+                color: '#2E2A3B',
               }}
-              formatter={(value: number) => [`฿${value.toLocaleString()}`, 'ยอดใช้จ่าย']}
+              formatter={(value: number, _name: string, props: any) => [
+                `฿${value.toLocaleString()}`,
+                props?.payload?.fullName || 'ยอดใช้จ่าย',
+              ]}
             />
           </PieChart>
         </ResponsiveContainer>
-        {/* Center Text for Pie Chart */}
+
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">รวมทั้งหมด</span>
-          <span className="text-lg font-black text-slate-800">
-            ฿{data.reduce((sum, item) => sum + item.value, 0).toLocaleString()}
+          <span className="text-[11px] font-medium text-[#6B657B]">รวมทั้งหมด</span>
+          <span className="font-display text-lg font-bold text-[#2E2A3B] tabular-nums">
+            ฿{total.toLocaleString()}
           </span>
         </div>
       </div>
 
-      <div className="mt-8 space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-50 pb-2">
-          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">3 อันดับสูงสุด</p>
-          <span className="text-[9px] font-bold text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full uppercase">Analytics</span>
+      <div className="mt-5 pt-4 border-t border-[#F1EEF7]">
+        <div className="flex items-center justify-between text-xs text-[#6B657B] mb-2">
+          <span>สรุปตามหมวดหมู่</span>
+          <span className="tabular-nums">{data.length} หมวด</span>
         </div>
-        
-        <div className="space-y-3">
-          {data.slice(0, 5).map((item, i) => (
-            <div key={i} className="flex items-center justify-between group">
-              <div className="flex items-center gap-3">
-                <div 
-                  className="w-3 h-3 rounded-full shadow-sm flex-shrink-0 transition-transform group-hover:scale-125" 
-                  style={{ backgroundColor: COLORS[i % COLORS.length] }}
-                ></div>
-                <span className="text-sm font-bold text-slate-600 truncate max-w-[140px]">{item.name}</span>
-              </div>
-              <div className="flex flex-col items-end">
-                <span className="text-sm font-black text-slate-900 tracking-tight">฿{item.value.toLocaleString()}</span>
-                <span className="text-[9px] font-bold text-slate-300">
-                  {((item.value / data.reduce((a,b) => a + b.value, 0)) * 100).toFixed(1)}%
-                </span>
-              </div>
-            </div>
-          ))}
+
+        <div className="space-y-1">
+          {data.slice(0, 6).map((item) => {
+            const isSelected = selectedCategory === item.category;
+            return (
+              <button
+                key={item.category}
+                type="button"
+                onClick={() => handleToggle(item.category)}
+                className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-left transition-colors ${
+                  isSelected
+                    ? 'bg-[#F3F0FF] text-[#2E2A3B]'
+                    : 'hover:bg-[#FAF8FF] text-[#2E2A3B]'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                    style={{ backgroundColor: item.color }}
+                    aria-hidden="true"
+                  />
+                  <span className="text-sm font-medium truncate">{item.name}</span>
+                </div>
+                <div className="flex items-center gap-2.5 flex-shrink-0 pl-2 tabular-nums">
+                  <span className="text-xs text-[#6B657B]">
+                    {item.percent.toFixed(0)}%
+                  </span>
+                  <span className="text-sm font-semibold text-[#2E2A3B]">
+                    ฿{item.value.toLocaleString()}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
         </div>
-        
-        {data.length > 5 && (
-          <p className="text-center text-[9px] font-bold text-slate-300 italic pt-2">
-            + อีก {data.length - 5} หมวดหมู่ที่เหลือ
+
+        {data.length > 6 && (
+          <p className="text-center text-xs text-[#6B657B] pt-2">
+            และอีก {data.length - 6} หมวดหมู่
           </p>
         )}
       </div>

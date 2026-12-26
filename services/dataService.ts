@@ -164,6 +164,45 @@ export const dataService = {
     }
   },
 
+  updateExpense: async (expense: Expense): Promise<void> => {
+    const uid = auth.currentUser?.uid;
+    if (!uid || expense.userId !== uid) {
+      throw new Error('กรุณาเข้าสู่ระบบก่อนแก้ไขรายการ');
+    }
+    if (!isValidDocId(expense.id)) {
+      throw new Error('รหัสรายการไม่ถูกต้อง');
+    }
+    const safeAmount = sanitizeAmount(expense.amount);
+    if (safeAmount <= 0) {
+      throw new Error('จำนวนเงินต้องมากกว่า 0');
+    }
+    const safeCategory = ALLOWED_CATEGORIES.includes(expense.category)
+      ? expense.category
+      : ExpenseCategory.OTHERS;
+    const safeDescription = clampString(
+      expense.description,
+      safeCategory,
+      VALIDATION_LIMITS.DESCRIPTION_MAX_LENGTH
+    );
+    const safeDate = clampString(
+      expense.date,
+      new Date().toLocaleDateString('th-TH'),
+      VALIDATION_LIMITS.DATE_MAX_LENGTH
+    );
+
+    const path = `expenses/${expense.id}`;
+    try {
+      await updateDoc(doc(db, 'expenses', expense.id), {
+        category: safeCategory,
+        amount: safeAmount,
+        description: safeDescription,
+        date: safeDate,
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  },
+
   deleteExpense: async (id: string): Promise<void> => {
     if (!isValidDocId(id)) return;
     const path = `expenses/${id}`;

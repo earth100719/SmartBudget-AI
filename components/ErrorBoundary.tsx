@@ -42,18 +42,20 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4">
-          <div className="max-w-md w-full bg-white rounded-[2rem] border border-slate-200 p-8 text-center shadow-sm">
-            <div className="inline-flex p-4 bg-red-50 text-red-500 rounded-2xl mb-4">
+        <div className="min-h-screen flex items-center justify-center bg-[#FAF8FF] px-4">
+          <div className="max-w-md w-full bg-white rounded-3xl border border-[#ECE8F4] p-8 text-center shadow-[0_12px_36px_rgba(74,63,115,0.06)]">
+            <div className="inline-flex p-4 bg-[#FFF1EC] text-[#E76F51] rounded-2xl mb-4">
               <AlertCircle className="w-8 h-8" />
             </div>
-            <h2 className="text-xl font-black text-slate-900 mb-2">
+            <h2 className="font-display text-xl font-bold text-[#2E2A3B] mb-2">
               ไม่สามารถแสดงผลหน้านี้ได้
             </h2>
-            <p className="text-sm text-slate-600 mb-6">{this.state.errorMessage}</p>
+            <p className="text-sm text-[#6B657B] mb-6 leading-relaxed">
+              {this.state.errorMessage}
+            </p>
             <button
               onClick={() => window.location.reload()}
-              className="w-full py-3.5 bg-indigo-600 text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-indigo-700 transition-colors"
+              className="w-full min-h-[48px] py-3 bg-[#6C5CE7] text-white rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 hover:bg-[#5A4BD1] transition-colors"
             >
               <RefreshCw className="w-4 h-4" />
               โหลดหน้าใหม่
