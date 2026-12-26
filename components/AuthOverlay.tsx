@@ -25,6 +25,10 @@ export const AuthOverlay: React.FC<Props> = ({ onLoginSuccess }) => {
         setError('ปิดหน้าต่างเข้าสู่ระบบก่อนดำเนินการเสร็จสิ้น กรุณาลองใหม่อีกครั้ง');
       } else if (code === 'auth/popup-blocked') {
         setError('เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาตป๊อปอัปแล้วลองใหม่อีกครั้ง');
+      } else if (code === 'auth/unauthorized-domain') {
+        setError(
+          `โดเมน ${window.location.hostname} ยังไม่ได้รับอนุญาตใน Firebase กรุณาเพิ่มโดเมนนี้ใน Firebase Console > Authentication > Settings > Authorized domains`
+        );
       } else if (code === 'auth/network-request-failed') {
         setError('เชื่อมต่อเครือข่ายไม่ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
       } else {
